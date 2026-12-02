@@ -18,20 +18,27 @@ components as `gpui_kit::component::*`.
 - `src/ui.rs`: `group` and `row` for settings-style layouts.
 - `src/theme.rs`: 13 px type, greys, the accent. `src/settings.rs`: JSON preferences.
 - `src/tray.rs` (`--features tray`), `src/login_item.rs` (macOS).
+- `src/perf.rs` (`--features perf`): the latency harness behind `just perf`.
+- `src/launcher/` (`--features launcher`): a hotkey-summoned panel instead of a main window
+  (`docs/LEARNINGS.md` §15). Your content replaces `items.rs`, keeping the `root()` and
+  `score()` signatures; `view.rs` is the panel and its row types, `mod.rs` the window
+  lifecycle and hotkey.
 - `examples/shot.rs`: headless screenshots.
 
 ## The loop
 
 - `cargo run` / `just run`. Build before you run: a stale `target/debug` binary doesn't know
   new flags (it exits 2 on them) or new code.
-- `just ci` before calling anything done: fmt check, clippy `-D warnings` on default and
-  `--all-features`, tests, and builds of both. Paste its output; never claim done while red.
+- `just ci` before calling anything done: fmt check, clippy `-D warnings` on default,
+  `--features perf`, `--features launcher` and `--all-features`, tests, and builds. Paste
+  its output; never claim done while red.
 - `just fix` applies clippy's machine fixes and formats.
 
 ## Seeing the UI without taking over the desktop
 
-- **`just shot <home|settings> <light|dark> out.png`** renders the real views with the real
-  renderer into a 2x PNG: no window, no Dock icon, no focus change, identical across runs.
+- **`just shot <home|settings|launcher> <light|dark> out.png`** renders the real views with
+  the real renderer into a 2x PNG: no window, no Dock icon, no focus change, identical
+  across runs.
   `APP_FIXTURES=1 just shot home dark out.png` shows sample data. It needs the GPU, so it
   fails inside sandboxes like macOS Seatbelt: run it outside, or ask the user to. It renders
   the view only (no traffic lights or window shadow).
@@ -46,7 +53,10 @@ components as `gpui_kit::component::*`.
 
 1. `just ci` is green.
 2. UI changes: `just shot` in light and dark, and you looked at both images.
-3. No new or changed dependencies unless the user approved them.
+3. Changes that can affect startup, typing or drawing: `just perf` (`just perf-launcher`
+   for the launcher) against a baseline saved before the change (`--save-baseline`). Paste
+   the table. It takes keyboard focus for ~15 s, so tell the user first.
+4. No new or changed dependencies unless the user approved them.
 
 ## Code
 
@@ -81,7 +91,8 @@ The UI thread never waits on the network or a large file: run that on
 `cx.background_executor()` and `cx.notify()` when it's done. A small write at a coarse
 boundary (a click, a blur) can stay synchronous, as the settings do; never write per keystroke.
 Notify the smallest entity that changed and render long lists with `uniform_list`. More in
-`docs/LEARNINGS.md` and `docs/background-jobs.md`.
+`docs/LEARNINGS.md` and `docs/background-jobs.md`. Measure with `just perf`
+(`docs/LEARNINGS.md` §13): a failure prints which metric and why; re-run before believing one.
 
 ## Upgrading GPUI
 

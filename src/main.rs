@@ -6,9 +6,28 @@ environment (see src/launch.rs):
   APP_DRY_RUN=1          separate settings file, no activation, nothing irreversible
   APP_PAGE=<page>        start on a page: home | settings
   APP_APPEARANCE=<mode>  system | light | dark, for this run only
-  APP_FIXTURES=1         seed sample data";
+  APP_FIXTURES=1         seed sample data
+
+with --features perf (src/perf.rs; `just perf` and `just perf-launcher` run the harness):
+  --perf-harness [--save-baseline]  measure startup and scenarios against the baseline
+  APP_PERF_T0=<unix ns>             time startup from this instant
+  APP_PERF_EXIT=first-frame         quit once the first frame is on screen
+  APP_PERF_SCENARIO=<name>          run a scripted interaction, report, quit: palette
+                                    (launcher in a launcher build)
+  APP_PERF_REPORT=<path>            write the JSON report there, not to stdout
+
+with --features launcher (src/launcher/; `just run-launcher`):
+  APP_HOTKEY=<keys>      the global hotkey that toggles the panel, e.g. ctrl+alt+Space
+                         (the default) or alt+shift+Space";
 
 fn main() -> ExitCode {
+    #[cfg(feature = "perf")]
+    {
+        {{crate_name}}::perf::stamp_main();
+        if let Some(code) = {{crate_name}}::perf::harness_from_args() {
+            return code;
+        }
+    }
     let (mut help, mut version) = (false, false);
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
