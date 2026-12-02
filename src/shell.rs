@@ -123,6 +123,8 @@ impl Shell {
         self.appearance_override = None;
         self.settings.appearance = appearance;
         self.file.save_best_effort(&self.settings);
+        #[cfg(feature = "launcher")]
+        crate::launcher::remember_appearance(appearance, cx);
         theme::apply(appearance, window, cx);
         self.appearance_select.update(cx, |select, cx| {
             select.set_selected_value(&appearance.label(), window, cx);
@@ -190,7 +192,9 @@ impl Focusable for Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "perf")]
+        crate::perf::rendered(_window, cx);
         let page = match self.page {
             Page::Home => self.render_home(cx).into_any_element(),
             Page::Settings => self.render_settings(cx).into_any_element(),
@@ -298,5 +302,22 @@ mod tests {
         shell.read_with(cx, |shell, _| {
             assert_eq!(shell.items, [SharedString::from("Milk")]);
         });
+    }
+
+    /// The perf scenario's round must type into the palette and end with it closed, or the
+    /// next round's keys land nowhere and the run times out.
+    #[cfg(feature = "perf")]
+    #[gpui_kit::test]
+    fn the_perf_palette_round_types_a_query_and_closes(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx);
+        let keys: Vec<&str> = crate::perf::PALETTE_KEYS.split(' ').collect();
+        let (last, keys) = keys.split_last().expect("a round has keys");
+        for key in keys {
+            step(cx, window, |window, cx| window.press(key, cx));
+        }
+        // Escape clears a non-empty query first, so the palette is still open.
+        shell.read_with(cx, |shell, _| assert!(shell.palette.is_some()));
+        step(cx, window, |window, cx| window.press(last, cx));
+        shell.read_with(cx, |shell, _| assert!(shell.palette.is_none()));
     }
 }

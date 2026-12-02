@@ -44,7 +44,7 @@ jobs:
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           workspaces: ${{ runner.temp }}/gen/deck-ci
-      - name: just ci (fmt, clippy on both feature sets, test, build)
+      - name: just ci (fmt, clippy per feature set, test, build)
         working-directory: ${{ runner.temp }}/gen/deck-ci
         run: just ci
 
@@ -72,7 +72,7 @@ jobs:
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           workspaces: ${{ runner.temp }}/gen/deck-ci
-      - name: just ci (fmt, clippy on both feature sets, test, build)
+      - name: just ci (fmt, clippy per feature set, test, build)
         working-directory: ${{ runner.temp }}/gen/deck-ci
         run: just ci
 

@@ -20,8 +20,12 @@ in the raw repo. Everything runs in a rendered project:
 
 - **`just check-template`** renders a project and runs its `just ci`. That's the gate.
 - **`just shot <page> <light|dark> <out.png>`** renders a project and takes a headless
-  screenshot. Needs the GPU: it fails inside sandboxes such as macOS Seatbelt.
-- Both render the working-tree copies of the files git tracks: unstaged edits count, but
+  screenshot (`home`, `settings`, or `launcher`, which builds `--features launcher`). Needs
+  the GPU: it fails inside sandboxes such as macOS Seatbelt.
+- **`just perf [--save-baseline]`** renders a project and runs its latency harness. Needs the
+  GPU and takes keyboard focus for ~15 s. The baseline is kept in `$CARGO_TARGET_DIR/perf/`.
+  `just perf-launcher` does the same for a launcher build, against its own baseline.
+- All three render the working-tree copies of the files git tracks: unstaged edits count, but
   **new files must be staged** (`git add`) or they're missing. CI sees only what's committed.
 
 Template rules:
@@ -57,7 +61,10 @@ shells. Generate into a temporary directory and copy the result where it belongs
 
 ## Definition of done
 
-1. `just check-template` is green (fmt, clippy on default and `--all-features`, tests, build).
+1. `just check-template` is green (fmt, clippy on default, `--features perf`,
+   `--features launcher` and `--all-features`, tests, build).
 2. UI changes: `just shot` in light and dark, and you looked at both images.
-3. Docs match the code: README, `AGENTS.md.liquid`, `docs/LEARNINGS.md`.
-4. No new or changed dependencies without approval.
+3. Changes that can affect startup, typing or drawing: `just perf` against a baseline saved
+   before the change.
+4. Docs match the code: README, `AGENTS.md.liquid`, `docs/LEARNINGS.md`.
+5. No new or changed dependencies without approval.

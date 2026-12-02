@@ -9,21 +9,39 @@ run:
 run-tray:
     cargo run --features tray
 
+# Run as a launcher: a panel toggled by a global hotkey (APP_HOTKEY, default ctrl+alt+Space).
+run-launcher:
+    cargo run --features launcher
+
 # Run with separate settings and without taking focus (APP_DRY_RUN).
 dry-run:
     APP_DRY_RUN=1 cargo run
 
+# The `launcher` page (the launcher panel's view) builds with `--features launcher`.
 # Headless screenshot, no window: `just shot settings dark /tmp/settings.png`.
 shot page appearance out:
-    cargo run --quiet --example shot -- {{quote(page)}} {{quote(appearance)}} {{quote(out)}}
+    cargo run --quiet --example shot {{ if page == "launcher" { "--features launcher" } else { "" } }} -- {{quote(page)}} {{quote(appearance)}} {{quote(out)}}
+
+# Startup and key-to-screen latency against this machine's baseline; exits 1 on a regression.
+# Takes keyboard focus for ~15 s. `just perf --save-baseline` saves the baseline.
+perf *args:
+    cargo run --release --quiet --features perf -- --perf-harness {{args}}
+
+# The same for a launcher build (`--features launcher`), against its own baseline.
+# Summoning the launcher panel and typing into 10,000 rows. Takes keyboard focus for ~15 s.
+perf-launcher *args:
+    cargo run --release --quiet --features perf,launcher -- --perf-harness {{args}}
 
 fmt:
     cargo fmt
 
-# Format, lint and build both feature sets, and test. CI runs this, plus cargo-deny.
+# Format; lint default, `--features perf`, `--features launcher` (all-features hides their
+# cfg mistakes) and all features; test; build. CI runs this, plus cargo-deny.
 ci:
     cargo fmt --all --check
     cargo clippy --locked --all-targets -- -D warnings
+    cargo clippy --locked --all-targets --features perf -- -D warnings
+    cargo clippy --locked --all-targets --features launcher -- -D warnings
     cargo clippy --locked --all-targets --all-features -- -D warnings
     cargo test --locked --all-features
     cargo build --locked --all-features

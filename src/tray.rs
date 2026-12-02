@@ -30,6 +30,11 @@ pub fn install(cx: &mut App) {
                 if event.id == QUIT {
                     cx.quit();
                 } else if event.id == SHOW {
+                    #[cfg(feature = "launcher")]
+                    if crate::launcher::RUNS {
+                        crate::launcher::summon(cx);
+                        return;
+                    }
                     crate::show_main_window(cx);
                     cx.activate(true);
                 }

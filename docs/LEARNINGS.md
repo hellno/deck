@@ -167,6 +167,7 @@ editing selectors. A `Window` menu and a Services item exist only if you declare
 - **Where the icon lives:** on macOS, on the main thread inside `run`, kept alive in a GPUI
   global. On Linux, tray-icon needs a GTK event loop on the icon's thread and GPUI runs its
   own loop, so the icon gets a thread that calls `gtk::init()` and `gtk::main()`.
+- The launcher (`--features launcher`, §15) is a tray app whose Show summons its panel.
 
 ## 9. App icons
 
@@ -213,7 +214,8 @@ div().on_action(cx.listener(|this, _: &NewItem, window, cx| …))      // handle
 - `secondary` means ⌘ on macOS and Ctrl elsewhere, but only `KeyBinding::load` resolves it
   (with the host OS). **`KeyBinding::new` parses without an OS and panics on `secondary-` at
   launch.** `shortcuts()` returns every binding, and a test parses each for macOS and Linux
-  with `Keystroke::parse_with_os`.
+  with `Keystroke::parse_with_os`. The launcher's context-scoped keys (§15) live in
+  `view::bind_keys` instead: they use `KeyBinding::new`, so they must not use `secondary-`.
 - An action reaches a view's `on_action` only if the view is in the focus path; the root
   view `track_focus`es itself and takes focus on creation.
 
@@ -268,6 +270,84 @@ there's no bundle to split, and clean views are skipped. The rules that still ne
 3. **Long lists use `uniform_list` / `list`**, never a flex column of N children.
 4. **Filter and search in memory.**
 
+### Measuring: `just perf`
+
+`just perf` builds a release binary with `--features perf` (GPUI's profiler) and runs it as
+`--perf-harness`. The harness launches the app 3 + 20 times to time startup (the warm-ups are
+discarded), then once per scenario, each as a dry run, and prints one row per metric. It
+exits 1 when a metric is over budget or has regressed against the saved baseline.
+
+```bash
+just perf --save-baseline   # once per machine: target/perf/baseline.json, never committed
+just perf                   # after a change: compare with that baseline
+just perf-launcher          # the same for a launcher build (§15): baseline-launcher.json
+```
+
+All times are in ms. A scenario metric is prefixed with its scenario (`palette/key.to_present`).
+
+| Metric | From | To | Fails when |
+|---|---|---|---|
+| `startup.main` | the harness spawning the process (`APP_PERF_T0`) | `main()` entered | never: a few ms, mostly the OS loader and noise, shown for information |
+| `startup.first_frame` | the same | the first frame of the first window presented | p50 > baseline p50 × 1.10 + 1 ms |
+| `key.to_present` | just before `dispatch_keystroke` | that window's next present | p95 > 2 refresh intervals (16.7 ms at 120 Hz), or the baseline rule |
+| `launcher.summon` | the request to open the launcher panel | the panel's first present | p95 > 50 ms, or the baseline rule |
+
+How it measures (`src/perf.rs`): every timed metric is an app-side `Instant` stopped at a point
+that comes after the frame was presented.
+
+- **Key → present** reads GPUI's frame trace (`profiler::FrameTimingCollector` with
+  `set_trace_enabled(true)`) for the window's next `FrameEvent::Present`. GPUI's own
+  `input_latency_snapshot()` misses typing: `dispatch_keystroke` inserts text after its sample
+  window closes, and real macOS typing arrives through `insertText`.
+- **First present after a window is shown** is dropped by that trace, which filters samples
+  across hidden → visible. `perf::after_next_present(window, then)` arms the window's next
+  frame: in `on_next_frame` it refreshes the window, so that same frame renders the root view,
+  whose `render` calls `perf::rendered`. That queues a `cx.defer`, which runs after the frame's
+  present. The forced refresh adds one draw to `startup.first_frame`.
+- The profiler is compiled into the measured binary, so its cost is in the numbers.
+
+Focus matters. GPUI throttles a window that isn't key to ~30 fps and stops drawing an occluded
+one, and a key window captures whatever you type. So the harness counts down from 3, then its
+runs take focus and activate the app (a dry run otherwise doesn't). Hands off the keyboard
+until it's done. Each report records `window_active`; `false` fails the run (the numbers
+include the throttle) and `--save-baseline` refuses to save it. A first frame comes before
+activation, so only scenarios count toward it. Before its first key, a scenario waits until
+its window is key and GPUI reports it visible: a newly shown window turns key first, and the
+frame trace drops frames drawn before the window turned visible, so a key sent earlier would
+be timed to whichever frame comes next.
+
+Reading a failure: re-run before believing a single one. Noise rules:
+
+- Release builds only; warm-ups discarded; compare medians and p95, never means.
+- On AC power, with the same display: the table prints the refresh rate, and the key budget
+  follows it. Key times are quantized by vsync, and a Mac opens the window on whichever
+  display is main, so a baseline recorded at another refresh rate isn't compared: the harness
+  says so and judges budgets only. Re-save the baseline after changing machine or display.
+- To compare two builds by hand, alternate them (A B A B), not A A B B.
+
+What in-process numbers miss: OS input delivery, the compositor and scanout. On macOS a newly
+shown window's visibility callback arrives 25–40 ms (p50) after the request to show it, while
+GPUI's first present lands at ~12 ms. To calibrate end to end, film the screen and keyboard with
+a 240 fps camera, or use Typometer.
+
+The harness is the app itself with these variables (`src/launch.rs`; they need a
+`--features perf` build): `APP_PERF_T0=<unix ns>` turns on startup stamps,
+`APP_PERF_EXIT=first-frame` quits after the first present, `APP_PERF_SCENARIO=palette` runs a
+scripted interaction and quits, and `APP_PERF_REPORT=<path>` writes the JSON report (schema 1)
+there instead of stdout. That report also carries GPUI's own frame histograms (`context`:
+`gpui.draw`, `gpui.dirty_to_present`) for reading by hand; the table and baseline leave them
+out. Scenarios type with in-app `dispatch_keystroke`, never global events:
+`palette` opens ⌘K, types a query, moves ↓↑, clears and closes it, six times, with jittered
+20–60 ms gaps (a fixed gap phase-locks to vsync). A launcher build runs `launcher` instead:
+it summons and hides the panel 30 times, then types a query, ↓↑ and Esc six times into a
+panel of 10,000 rows. To add one, add a `Scenario` variant in `launch.rs` (and to
+`Scenario::ALL`) and an arm in `run_scenario` that drives the app through `Run::key` and
+`Run::record`. A scenario's next key needs a visible change from the last one, or it waits
+for a frame that never comes: the tests in `shell.rs` and `launcher/view.rs` check each round.
+
+Not covered: hangs (GPUI's profiler also records main-thread task timings) and idle CPU and
+memory (`top -pid <pid>`, `ps -o rss= -p <pid>`).
+
 ## 14. Letting agents see and drive the app {#agents}
 
 Driving the real app from an agent goes wrong in predictable ways:
@@ -296,3 +376,81 @@ What this project does instead:
   where `press`, `input` and `click` go through the real keymap and focus (`src/shell.rs`).
 - **Fail loudly on unknown flags.** A stale binary that predates a flag would otherwise launch
   the full app. `main.rs` exits 2 on unknown arguments; `just ci` builds the binary.
+
+## 15. Launcher mode {#launcher}
+
+`--features launcher` (`just run-launcher`) turns the app into a Raycast-style launcher: a
+tray app with no Dock icon and no main window at launch, whose panel shows once at launch and
+then comes and goes with a global hotkey (⌃⌥Space; `APP_HOTKEY=alt+shift+Space` changes it),
+the tray's Show, or opening the running app again. The panel searches a list, runs the selected row's actions, and opens the
+usual main window for Settings. It is placeholder content on real plumbing.
+
+It is **not an additive feature**: it changes the app's shape. The main window becomes the
+Settings window, the perf harness runs the `launcher` scenario instead of `palette` against
+its own baseline, and dry runs behave differently (below).
+
+**Where your content goes:** replace `src/launcher/items.rs`, keeping the signatures of
+`root()` (the list each summon starts on) and `score()`. `items()` returns the root rows,
+each an `Item` with a title, icon, optional subtitle, accessory and keywords, and actions: ↵
+runs the first, ⌘↵ the second, ⌘K lists them all. An action either hides the panel and runs
+a closure (`Run::Hide`) or pushes another list (`Run::Push`; Appearance is the example).
+`score` ranks a row against the query: title prefix, then word initials ("os" → Open
+Settings), then any subsequence, then a keyword prefix; ties keep your order. The panel
+itself (`view.rs`: geometry constants at the top, `Item`, `List`, `Run` and `rank`, the
+keyboard, the action panel) and its wiring (`mod.rs`) don't need to change.
+
+Keyboard: the search field always has focus; ↑/↓ and ⌃P/⌃N move; Esc closes the action
+panel, else clears the query, else pops the list, else hides. The selection follows the
+row's `id` while the query changes. A click selects; a click on the selected row runs it.
+While the action panel is open, the list under it ignores keys and clicks.
+
+**Window lifecycle** (`mod.rs`, macOS):
+
+- **Summon opens a fresh window**: `WindowKind::PopUp`, `titlebar: None` (no traffic lights,
+  title bar or frame: the panel is its 12 px rounded content, and the system clips the window
+  to the same radius), `show: false`, `focus: false`, then `window.activate_window()`. That
+  draws the first frame before the window is shown, so there's never a stale or blank frame,
+  and the panel (a non-activating `NSPanel`) takes the keyboard without activating the app:
+  the frontmost app and its menu bar stay. Every summon starts on the root list with an
+  empty query; only the window handle outlives it, in a global.
+- **Hide removes the window** (`window.remove_window()`). Never `cx.hide()`: it hides the
+  whole app, Settings included.
+- **Blur hides**: `cx.observe_window_activation` fires when another app or window takes the
+  keyboard, and the panel defers its removal. It doesn't fire on `remove_window` or before
+  the panel's first key.
+- **Settings…** removes the panel first (a pop-up floats above normal windows), then shows
+  the main window and calls `cx.activate(true)`: an accessory app's normal window is neither
+  visible nor key without it.
+- `cx.active_window()` never returns the panel, and `cx.windows()` includes it, so the panel
+  and the main window are both found through stored handles.
+- **Appearance** is read once by `start` (`APP_APPEARANCE`, else the settings file) and then
+  follows the user's picks, in the panel or in Settings, so a summon reads no file.
+
+**The hotkey** uses [`global-hotkey`](https://crates.io/crates/global-hotkey). Its event
+handler is a set-once cell that the first event fixes, so `mod.rs` sets it before
+registering; events go through a channel to a `cx.spawn` task, like the tray's, and only
+`Pressed` counts. The manager lives in a global; dropping it unregisters. **Registration
+succeeds even when another app already owns the combination**, and then the other app gets
+the key. The app prints its hotkey at startup; if pressing it does nothing, choose another
+with `APP_HOTKEY` (modifiers `ctrl`, `alt`/`option`, `shift`, `cmd`/`super`, then one key).
+A failed registration is logged; the tray's Show still works.
+
+A dry run registers no hotkey and shows the panel without taking the keyboard. `just shot
+launcher light out.png` renders the panel's view alone (no window, so no chrome); only the
+real panel shows its corners. `APP_FIXTURES=1` adds sample rows.
+
+**Linux:** it compiles and passes CI, and at runtime logs one line and opens the main window:
+on X11 a pop-up is override-redirect and never gets the keyboard. The path there is an
+undecorated normal window, and on Wayland a compositor keybinding that runs the app with a
+`--toggle` argument.
+
+**To remove it**, delete `src/launcher/`, the `launcher` feature and the `global-hotkey`
+dependency in `Cargo.toml`, and every `feature = "launcher"` line: in `lib.rs` (the module,
+the panel in `run`, and `reopen`), `shell.rs` (`set_appearance`), `tray.rs` (Show),
+`launch.rs` (the scenario and `APP_HOTKEY`), `perf.rs` (the scenario, its keys and the
+baseline name), `examples/shot.rs` (the page), the `main.rs` usage text, and in the justfile
+`run-launcher`, `perf-launcher`, the shot flag and the `ci` line. Then run `cargo check` once
+without `--locked`: it drops `global-hotkey` and the crates only it used from `Cargo.lock`
+and changes nothing else (`just ci` passes `--locked`, so it fails until then). Last, the
+prose that mentions it: the `MainWindow` comment in `lib.rs`, the launcher lines in
+`README.md` and `AGENTS.md`, §8, §13 and this section.

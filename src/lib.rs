@@ -2,9 +2,13 @@
 
 mod home;
 pub mod launch;
+#[cfg(feature = "launcher")]
+pub mod launcher;
 #[cfg(target_os = "macos")]
 mod login_item;
 mod palette;
+#[cfg(feature = "perf")]
+pub mod perf;
 pub mod settings;
 mod settings_view;
 pub mod shell;
@@ -14,8 +18,8 @@ mod tray;
 mod ui;
 
 use gpui_kit::{
-    Action, App, AppContext, Bounds, KeyBinding, Menu, MenuItem, OsAction, Pixels, Size,
-    TitlebarOptions, WindowBounds, WindowOptions,
+    Action, AnyWindowHandle, App, AppContext, Bounds, Global, KeyBinding, Menu, MenuItem, OsAction,
+    Pixels, Size, TitlebarOptions, WindowBounds, WindowOptions,
     component::{
         TitleBar,
         input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
@@ -87,50 +91,82 @@ pub fn run(launch: Launch) {
     // would mean no display server.
     #[cfg(all(feature = "tray", target_os = "macos"))]
     let app = app.with_windowing(gpui_kit::WindowingRequest::Headless);
-    app.on_reopen(show_main_window);
+    app.on_reopen(reopen);
     app.run(move |cx: &mut App| {
         init(cx);
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         cx.set_menus(menus());
 
-        let dry_run = launch.dry_run;
+        let takes_focus = launch.takes_focus();
+        #[cfg(feature = "perf")]
+        let perf = launch.perf.clone();
         cx.set_global(launch);
 
         #[cfg(feature = "tray")]
         tray::install(cx);
 
-        if let Err(err) = open_main_window(cx) {
-            eprintln!("{APP_NAME}: could not open the main window: {err}");
-            std::process::exit(1);
+        #[cfg(feature = "launcher")]
+        let panel = launcher::start(cx);
+        #[cfg(not(feature = "launcher"))]
+        let panel = None;
+        // The launcher's panel takes the keyboard without activating the app.
+        let activate = takes_focus && panel.is_none();
+        match panel.map_or_else(|| open_main_window(cx), Ok) {
+            Ok(_window) => {
+                #[cfg(feature = "perf")]
+                perf::start(perf, _window, cx);
+            }
+            Err(err) => {
+                eprintln!("{APP_NAME}: could not open the main window: {err}");
+                std::process::exit(1);
+            }
         }
-        if !dry_run {
+        if activate {
             cx.activate(true);
         }
     });
 }
 
+/// The main window while it's open. Not `cx.windows()`, which also lists the launcher panel.
+struct MainWindow(AnyWindowHandle);
+impl Global for MainWindow {}
+
+pub(crate) fn main_window(cx: &App) -> Option<AnyWindowHandle> {
+    cx.try_global::<MainWindow>().map(|main| main.0)
+}
+
 /// Brings the main window forward, reopening it if it was closed. The tray calls this
 /// directly: with no window focused, a dispatched action reaches nothing.
 pub fn show_main_window(cx: &mut App) {
-    if let Some(window) = cx.windows().into_iter().next() {
-        let activated = window.update(cx, |_, window, _| window.activate_window());
-        if activated.is_ok() {
-            return;
-        }
+    let main = main_window(cx);
+    if main.is_some_and(|window| window.update(cx, |_, w, _| w.activate_window()).is_ok()) {
+        return;
     }
     if let Err(err) = open_main_window(cx) {
         eprintln!("{APP_NAME}: could not open the main window: {err}");
     }
 }
 
-fn open_main_window(cx: &mut App) -> gpui_kit::Result<()> {
+/// A Dock click or opening the app again while it runs: the launcher's panel, else the main
+/// window.
+fn reopen(cx: &mut App) {
+    #[cfg(feature = "launcher")]
+    if launcher::RUNS {
+        launcher::summon(cx);
+        return;
+    }
+    show_main_window(cx);
+}
+
+fn open_main_window(cx: &mut App) -> gpui_kit::Result<AnyWindowHandle> {
     let launch = cx.global::<Launch>().clone();
     let file = SettingsFile::for_app(launch.dry_run);
     let options = main_window_options(&launch, cx);
-    gpui_kit::open_window(options, cx, move |window, cx| {
+    let (window, _) = gpui_kit::open_window(options, cx, move |window, cx| {
         cx.new(|cx| Shell::new(&launch, file, window, cx))
     })?;
-    Ok(())
+    cx.set_global(MainWindow(window));
+    Ok(window)
 }
 
 fn main_window_options(launch: &Launch, cx: &App) -> WindowOptions {
@@ -141,7 +177,7 @@ fn main_window_options(launch: &Launch, cx: &App) -> WindowOptions {
             cx,
         ))),
         window_min_size: Some(size(px(560.0), px(400.0))),
-        focus: !launch.dry_run,
+        focus: launch.takes_focus(),
         // Matches the `.desktop` file `just icon-linux` writes (Wayland).
         app_id: Some(env!("CARGO_PKG_NAME").into()),
         // Not drawn, but names the window in the Window menu and Mission Control.

@@ -16,6 +16,7 @@ check-template:
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{justfile_directory()}}/target/template-check}"
     just ci
 
+# The `launcher` page (the launcher panel's view) builds with `--features launcher`.
 # Headless screenshot of the rendered app, e.g. `just shot settings dark docs/screenshot-settings.png`.
 shot page appearance out:
     #!/usr/bin/env bash
@@ -28,7 +29,23 @@ shot page appearance out:
     just --justfile "{{justfile()}}" _render "$dir" deck
     cd "$dir/deck"
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{justfile_directory()}}/target/template-check}"
-    cargo run --quiet --example shot -- {{quote(page)}} {{quote(appearance)}} "$out"
+    cargo run --quiet --example shot {{ if page == "launcher" { "--features launcher" } else { "" } }} -- {{quote(page)}} {{quote(appearance)}} "$out"
+
+# The rendered app's `just perf [--save-baseline]`. The baseline lives in $CARGO_TARGET_DIR/perf/.
+perf *args: (_perf "perf" args)
+
+# The rendered app's `just perf-launcher`: a launcher build, against its own baseline.
+perf-launcher *args: (_perf "perf-launcher" args)
+
+_perf recipe *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/deck-perf.XXXXXX")"
+    trap 'rm -rf -- "$dir"' EXIT
+    just --justfile "{{justfile()}}" _render "$dir" deck
+    cd "$dir/deck"
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{justfile_directory()}}/target/template-check}"
+    just {{recipe}} {{args}}
 
 # `cargo update <args>` (e.g. `-p gpui-kit`) in a rendered project, gate with `just ci`, copy the lock back.
 update-lock *args:

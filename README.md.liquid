@@ -16,9 +16,12 @@ the system packages listed in `.github/workflows/ci.yml`.
 
 ```bash
 just run-tray     # menu-bar / tray mode
+just run-launcher # a hotkey-summoned launcher panel (macOS); content in src/launcher/items.rs
 just dry-run      # separate settings file, doesn't take focus
 just shot settings dark /tmp/settings.png   # headless screenshot, no window
-just ci           # format, lint both feature sets, test, build
+just perf         # startup and typing latency vs a saved baseline; takes focus ~15 s
+                  # (just perf-launcher for the launcher)
+just ci           # format, lint each feature set, test, build
 just install      # bundle + replace the copy in /Applications (macOS)
 ```
 

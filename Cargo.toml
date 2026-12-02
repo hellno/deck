@@ -24,6 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "6"
 tray-icon = { version = "0.24", optional = true }
+global-hotkey = { version = "0.10", optional = true }
 
 [dev-dependencies]
 # The test harness, for tests and examples/shot.rs. It stays out of the app binary.
@@ -32,6 +33,10 @@ gpui-kit = { version = "0.11", features = ["test-support"] }
 [features]
 default = []
 tray = ["dep:tray-icon", "dep:gtk"]
+# `just perf`: startup and key-to-screen latency (src/perf.rs).
+perf = ["gpui-kit/profiler"]
+# A summoned launcher panel instead of a main window (src/launcher/). Implies the tray.
+launcher = ["tray", "dep:global-hotkey"]
 
 # The Linux tray runs its own GTK loop (src/tray.rs).
 [target.'cfg(target_os = "linux")'.dependencies]

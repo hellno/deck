@@ -61,8 +61,10 @@ first build) and optionally [`just`](https://github.com/casey/just) for the reci
 | Shortcuts → actions → native menu bar, with a test that parses every shortcut for macOS and Linux | `lib.rs` |
 | ⌘K command palette (gpui-component `Command`) running the same actions, with their shortcuts shown | `palette.rs` |
 | `just shot`: headless PNG of a real page, no window, no focus change | `examples/shot.rs` |
+| `just perf`: startup and key-to-screen latency against a per-machine baseline (`--features perf`) | `perf.rs` |
 | Dry-run mode and `APP_*` env hooks to start the app in a given state | `launch.rs` |
 | Optional menu-bar / tray mode (`--features tray`) | `tray.rs` |
+| Optional Raycast-style launcher: a hotkey-summoned panel with search, actions and a ⌘K action panel, on placeholder content (`--features launcher`) | `launcher/` |
 | Open at login (macOS LaunchAgent), `just bundle` / `just install` | `login_item.rs`, `justfile` |
 | App icon pipeline (image → squircle → `.icns`) | `scripts/`, `assets/` |
 
@@ -95,6 +97,12 @@ cargo run --features tray
 A native status item with Show / Quit, and no Dock icon on macOS. Menu events arrive
 through a channel (no polling), the app keeps running with its window closed, and "Show"
 reopens it.
+
+`cargo run --features launcher` goes further: no main window at launch, and a panel that a
+global hotkey (⌃⌥Space) summons over any app, with search, keyboard navigation and a ⌘K
+action panel. Your content replaces `src/launcher/items.rs`, keeping its `root()` and
+`score()` signatures; the window lifecycle and its gotchas are in
+[docs/LEARNINGS.md §15](docs/LEARNINGS.md#launcher). macOS only at runtime.
 
 ## Shipping
 
