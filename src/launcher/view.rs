@@ -248,6 +248,18 @@ impl LauncherView {
         }
     }
 
+    /// The back chevron pops the list, whatever the query. While ⌘K is open, nothing.
+    fn click_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.actions.is_none() && self.stack.len() > 1 {
+            self.pop(window, cx);
+        }
+    }
+
+    fn pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stack.pop();
+        self.clear_query(window, cx);
+    }
+
     /// Esc closes the action panel, else clears the query, else pops the list, else hides.
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         if self.actions.is_some() {
@@ -255,8 +267,7 @@ impl LauncherView {
         } else if !self.input.read(cx).value().is_empty() {
             self.clear_query(window, cx);
         } else if self.stack.len() > 1 {
-            self.stack.pop();
-            self.rerank(cx);
+            self.pop(window, cx);
         } else {
             window.remove_window();
         }
@@ -405,9 +416,31 @@ impl Render for LauncherView {
         crate::perf::rendered(_window, cx);
         let level = self.level();
         let rows = uniform_list("rows", level.ranked.len(), cx.processor(Self::render_rows));
-        let search = Input::new(&self.input)
-            .appearance(false)
-            .text_size(SEARCH_TEXT);
+        // A search glyph at the root, the back chevron in a pushed list: the same slot, so the
+        // field doesn't move. A plain div, not a `Button`: a button takes focus on click, and
+        // typing must stay in the search field. The negative margin lines the glyph up with
+        // the row icons.
+        let (pushed, hover) = (self.stack.len() > 1, cx.theme().secondary);
+        let glyph = if pushed {
+            IconName::ChevronLeft
+        } else {
+            IconName::Search
+        };
+        let back = div()
+            .id("back")
+            .ml(px(-4.0))
+            .p_1()
+            .rounded(px(6.0))
+            .child(Icon::new(glyph).size(ICON))
+            .when(pushed, |this| {
+                this.hover(move |this| this.bg(hover))
+                    .on_click(cx.listener(|this, _, window, cx| this.click_back(window, cx)))
+            });
+        let search = band(SEARCH_HEIGHT, cx).border_b_1().child(back).child(
+            Input::new(&self.input)
+                .appearance(false)
+                .text_size(SEARCH_TEXT),
+        );
         let section = band(SECTION_HEIGHT, cx)
             .text_size(SECTION_TEXT)
             .child(level.list.section.clone());
@@ -441,7 +474,7 @@ impl Render for LauncherView {
             }))
             .on_action(cx.listener(Self::back))
             .on_action(cx.listener(Self::toggle_actions))
-            .child(band(SEARCH_HEIGHT, cx).border_b_1().child(search))
+            .child(search)
             .child(section)
             .child(rows.flex_1().px(INSET).track_scroll(&self.scroll))
             .child(self.render_bar(cx))
@@ -492,13 +525,16 @@ mod tests {
         opened.expect("open a window")
     }
 
-    /// Types (`type …`), clicks a row (`click <row>`) or presses `keys`, then shows: rows, list
-    /// depth, selected title, query, and whether ⌘K is open.
+    /// Types (`type …`), clicks the back chevron (`click back`) or a row (`click <row>`), or
+    /// presses `keys`, then shows: rows, list depth, selected title, query, and whether ⌘K is
+    /// open.
     fn step(cx: &mut TestAppContext, (window, view): &Panel, keys: &str) -> String {
         let pressed = cx.update_window(*window, |_, window, cx| {
             window.render_frame(cx);
             if let Some(text) = keys.strip_prefix("type ") {
                 window.input(text, cx);
+            } else if keys == "click back" {
+                view.update(cx, |view, cx| view.click_back(window, cx));
             } else if let Some(row) = keys.strip_prefix("click ") {
                 let row = row.parse().expect("a row number");
                 view.update(cx, |view, cx| view.click(row, window, cx));
@@ -530,7 +566,15 @@ mod tests {
         );
         assert_eq!(step(cx, &panel, "enter"), r#"3 2 Item 0 """#);
         assert_eq!(step(cx, &panel, "secondary-k"), r#"3 2 Item 0 "" ⌘K"#);
-        for keys in ["ctrl-n", "ctrl-p", "secondary-enter", "click 1", "click 0"] {
+        let under_actions = [
+            "ctrl-n",
+            "ctrl-p",
+            "secondary-enter",
+            "click 1",
+            "click 0",
+            "click back",
+        ];
+        for keys in under_actions {
             let under = step(cx, &panel, keys);
             assert_eq!(
                 under, r#"3 2 Item 0 "" ⌘K"#,
@@ -549,6 +593,19 @@ mod tests {
         assert!(
             cx.update_window(panel.0, |_, _, _| ()).is_err(),
             "and hides the panel"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn the_back_chevron_pops_whatever_the_query(cx: &mut TestAppContext) {
+        let panel = open(cx, 100, &Rc::default());
+        assert_eq!(step(cx, &panel, "down enter"), r#"3 2 Item 0 """#);
+        assert_eq!(step(cx, &panel, "type 2"), r#"1 2 Item 2 "2""#);
+        assert_eq!(step(cx, &panel, "click back"), r#"100 1 Item 1 """#);
+        assert_eq!(
+            step(cx, &panel, "click back"),
+            r#"100 1 Item 1 """#,
+            "the root list stays"
         );
     }
 

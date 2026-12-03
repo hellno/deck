@@ -402,6 +402,8 @@ keyboard, the action panel) and its wiring (`mod.rs`) don't need to change.
 Keyboard: the search field always has focus; ↑/↓ and ⌃P/⌃N move; Esc closes the action
 panel, else clears the query, else pops the list, else hides. The selection follows the
 row's `id` while the query changes. A click selects; a click on the selected row runs it.
+Left of the search field, a search glyph becomes a back chevron in a pushed list (one slot,
+so the field never moves); clicking it pops the list, whatever the query.
 While the action panel is open, the list under it ignores keys and clicks.
 
 **Window lifecycle** (`mod.rs`, macOS):
