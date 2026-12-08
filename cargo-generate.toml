@@ -41,12 +41,11 @@ ignore = [
     ".github/ISSUE_TEMPLATE",
     ".github/PULL_REQUEST_TEMPLATE.md",
     "template-hooks",
-    # Deck's own README screenshots, logo source and setup essay.
+    # Deck's own README screenshots and setup essay.
     "docs/screenshot.png",
     "docs/screenshot-settings.png",
     "docs/screenshot-palette.png",
     "docs/AGENTIC-ENGINEERING.md",
-    "assets/icon.svg",
 ]
 
 [placeholders]

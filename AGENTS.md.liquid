@@ -85,6 +85,26 @@ components as `gpui_kit::component::*`.
   gpui-component's `setting` renderers are crate-private (hence `ui.rs`); the palette renders
   inside `Shell`, not in a `Dialog`, or its rows' actions never reach Shell's handlers.
 
+## App icon
+
+`assets/AppIcon.icon` is an Icon Composer document: `icon.json` holds the tile's fill and a
+deeper one for dark mode, `Assets/Mark.svg` one flat mark on a 1024 canvas. It ships as a
+placeholder (a blank tape) for the user to replace. `just icon` renders every appearance into
+`dist/icon/` and refreshes `assets/icon.png` and `assets/icon.icns` (Linux, and macOS without
+Xcode); `just bundle` compiles the document into the app. `ictool` needs the GPU: run
+`just icon` outside sandboxes. To design one:
+
+- One idea, specific to the app, with a bold silhouette: flat fills, a few colours, no letters.
+  The mark spans 55–65 % of the tile, centred by eye.
+- Judge each draft beside the icons it will sit next to, never alone: the user's Dock
+  (`defaults read com.apple.dock persistent-apps`; `NSWorkspace.shared.icon(forFile:)` renders
+  each). The Dock draws the tile at about 80 % of the export's size. Look at 32 px too and ask
+  what else the mark could be.
+- Where two shades meet along an edge, draw the whole shape in the darker one and lay the
+  lighter part on top, or a seam shows.
+- Check `Dark`, `Tinted*` and `Clear*` in `dist/icon/`: a dark part can vanish when tinted.
+- An open app keeps its old Dock icon until it's relaunched.
+
 ## Performance
 
 The UI thread never waits on the network or a large file: run that on

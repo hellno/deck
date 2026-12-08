@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Placeholder: a blank tape, its label still unwritten. Replace it with your app's mark. -->
+  <rect x="180" y="278" width="664" height="468" rx="56" fill="#2E3A5C"/>
+  <rect x="216" y="312" width="592" height="294" rx="26" fill="#FFF1D9"/>
+  <rect x="256" y="346" width="512" height="12" rx="6" fill="#FFC9A3"/>
+  <rect x="256" y="380" width="512" height="12" rx="6" fill="#FFC9A3"/>
+  <rect x="300" y="420" width="424" height="134" rx="67" fill="#1C2440"/>
+  <g id="reel" fill="#FFF1D9">
+    <circle cx="367" cy="487" r="46"/>
+    <circle cx="367" cy="487" r="24" fill="#1C2440"/>
+    <rect x="362" y="462" width="10" height="12" rx="2"/>
+    <rect x="362" y="462" width="10" height="12" rx="2" transform="rotate(60 367 487)"/>
+    <rect x="362" y="462" width="10" height="12" rx="2" transform="rotate(120 367 487)"/>
+    <rect x="362" y="462" width="10" height="12" rx="2" transform="rotate(180 367 487)"/>
+    <rect x="362" y="462" width="10" height="12" rx="2" transform="rotate(240 367 487)"/>
+    <rect x="362" y="462" width="10" height="12" rx="2" transform="rotate(300 367 487)"/>
+  </g>
+  <use href="#reel" x="290"/>
+  <path d="M298 746 L342 642 H682 L726 746 Z" fill="#3D4C78"/>
+  <circle cx="432" cy="700" r="15" fill="#1C2440"/>
+  <circle cx="592" cy="700" r="15" fill="#1C2440"/>
+</svg>
