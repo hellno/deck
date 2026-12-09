@@ -50,6 +50,7 @@ codegen-units = 1
 [package.metadata.bundle]
 name = "{{app_name}}"
 identifier = "{{bundle_qualifier}}.{{bundle_org}}.{{project-name}}"
+# Linux's icon, and the macOS one without Xcode; `just bundle` compiles assets/AppIcon.icon.
 icon = ["assets/icon.icns"]
 category = "public.app-category.productivity"
 short_description = "{{app_name}}"

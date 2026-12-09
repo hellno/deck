@@ -66,7 +66,7 @@ first build) and optionally [`just`](https://github.com/casey/just) for the reci
 | Optional menu-bar / tray mode (`--features tray`) | `tray.rs` |
 | Optional Raycast-style launcher: a hotkey-summoned panel with search, actions and a ⌘K action panel, on placeholder content (`--features launcher`) | `launcher/` |
 | Open at login (macOS LaunchAgent), `just bundle` / `just install` | `login_item.rs`, `justfile` |
-| App icon pipeline (image → squircle → `.icns`) | `scripts/`, `assets/` |
+| App icon as an Icon Composer document: light, dark, tinted and clear on macOS 26, plus Linux PNGs; ships a blank-tape placeholder | `assets/AppIcon.icon`, `scripts/` |
 
 How and why: [docs/LEARNINGS.md](docs/LEARNINGS.md). Agent rules: `AGENTS.md` in the
 generated project.

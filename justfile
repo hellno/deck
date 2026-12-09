@@ -61,9 +61,19 @@ update-lock *args:
     sed 's/^name = "app"$/name = "{{{{project-name}}"/' Cargo.lock > "{{justfile_directory()}}/Cargo.lock"
     echo "Cargo.lock updated"
 
-# Regenerate assets/icon.png + assets/icon.icns from assets/icon-source.png (Pillow + iconutil).
+# Export assets/AppIcon.icon in every appearance to dist/icon/ (Xcode's ictool), and refresh
+# assets/icon.png and assets/icon.icns (Pillow, iconutil). Same as the generated app's recipe.
 icon:
-    python3 scripts/make-app-icon.py
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ictool="$(xcode-select -p 2>/dev/null || true)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+    [ -x "$ictool" ] || { echo "just icon needs Xcode 26 (its ictool)" >&2; exit 1; }
+    mkdir -p dist/icon
+    for r in Default Dark TintedLight TintedDark ClearLight ClearDark; do
+        "$ictool" assets/AppIcon.icon --export-image --output-file "dist/icon/$r.png" \
+            --platform macOS --rendition "$r" --width 1024 --height 1024 --scale 1 >/dev/null
+    done
+    python3 scripts/make-app-icon.py dist/icon/Default.png
 
 # Render into <dest>/<name>. Copies the working-tree bytes of files git tracks (so unstaged
 # edits count; new files must be staged; no target/ or editor state), and

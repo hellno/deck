@@ -1,5 +1,5 @@
 /target
 **/*.rs.bk
 .DS_Store
-# just icon-linux output
+# just icon and just icon-linux output
 /dist

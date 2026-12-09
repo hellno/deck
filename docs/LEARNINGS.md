@@ -172,12 +172,24 @@ editing selectors. A `Window` menu and a Services item exist only if you declare
 ## 9. App icons
 
 ```
-assets/icon-source.png ─ scripts/make-app-icon.py ─▶ assets/icon.png ─ iconutil ─▶ assets/icon.icns
+assets/AppIcon.icon ─ actool ─▶ the .app: Assets.car + AppIcon.icns                     (just bundle)
+assets/AppIcon.icon ─ ictool ─▶ dist/icon/*.png ─ make-app-icon.py ─▶ assets/icon.png, icon.icns  (just icon)
 ```
 
-`just icon` bakes the macOS squircle, inset and shadow into the artwork (macOS doesn't mask
-app icons). `just icon-linux` also writes a freedesktop hicolor tree and a `.desktop` file
-under `dist/linux`. Needs Pillow. The bundle config points at the finished `.icns`.
+`AppIcon.icon` is an Icon Composer document: `icon.json` (the fill, and a deeper one for dark
+mode) and one flat SVG in `Assets/`, on a 1024 canvas. `just bundle` compiles it into the app
+and sets `CFBundleIconName`, so macOS 26 draws it light, dark, tinted and clear and fills the
+tile like its neighbours; `actool`'s `AppIcon.icns` covers older systems. An `.icns` alone
+stays one picture in every appearance and is shrunk into a grey frame at large sizes.
+
+`actool` and `ictool` come with Xcode 26; GPUI itself builds without Xcode. Without it,
+`just bundle` keeps `assets/icon.icns`, which `[package.metadata.bundle]` points at and the
+Linux package uses too. `just icon` exports every appearance into `dist/icon/` and turns the
+default one into `assets/icon.png` (converted from Display P3 to sRGB) and `assets/icon.icns`
+(inset on the macOS grid with a shadow, which a plain `.icns` doesn't get). `just icon-linux`
+writes a freedesktop hicolor tree and a `.desktop` file under `dist/linux` from
+`assets/icon.png`, so it runs on Linux. Both need Pillow. `ictool` (it needs the GPU) and
+`iconutil` fail inside macOS Seatbelt.
 
 ## 10. Bundling, installing, login items {#bundling}
 

@@ -55,7 +55,25 @@ fix:
 # Build the macOS .app (`cargo install cargo-bundle`). Pass `--features tray` for tray mode.
 # On Linux: `cargo bundle --release --format deb`.
 bundle *flags:
+    #!/usr/bin/env bash
+    set -euo pipefail
     cargo bundle --release --format osx {{flags}}
+    app="${CARGO_TARGET_DIR:-target}/release/bundle/osx/{% endraw %}{{app_name}}{% raw %}.app"
+    # The Icon Composer icon: macOS 26 draws it light, dark, tinted and clear, filling the tile
+    # like its neighbours. actool also writes AppIcon.icns for older systems. It exits 0 even
+    # when it compiles no icon, hence the Assets.car check.
+    log="$(dirname "$app")/actool.log"
+    if xcrun actool assets/AppIcon.icon --compile "$app/Contents/Resources" --app-icon AppIcon \
+        --platform macosx --minimum-deployment-target 11.0 \
+        --output-partial-info-plist /dev/null >"$log" 2>&1 \
+        && [ -f "$app/Contents/Resources/Assets.car" ]; then
+        rm -f "$log" "$app/Contents/Resources/icon.icns"
+        plutil -replace CFBundleIconFile -string AppIcon "$app/Contents/Info.plist"
+        plutil -replace CFBundleIconName -string AppIcon "$app/Contents/Info.plist"
+    else
+        echo "note: actool couldn't compile assets/AppIcon.icon, so the app keeps" \
+            "assets/icon.icns. It needs Xcode 26 and no sandbox; its output: $log" >&2
+    fi
 
 # Bundle, ad-hoc sign, quit the running copy, and replace it in /Applications.
 install *flags: (bundle flags)
@@ -86,11 +104,21 @@ install *flags: (bundle flags)
     fi
     echo "Installed $dest"
 
-# Regenerate assets/icon.png and assets/icon.icns from assets/icon-source.png (Pillow, iconutil).
+# Export assets/AppIcon.icon in every appearance to dist/icon/ (Xcode's ictool), and refresh
+# assets/icon.png and assets/icon.icns, the Linux and no-Xcode icon (Pillow, iconutil).
 icon:
-    python3 scripts/make-app-icon.py
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ictool="$(xcode-select -p 2>/dev/null || true)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+    [ -x "$ictool" ] || { echo "just icon needs Xcode 26 (its ictool); on Linux, just icon-linux" >&2; exit 1; }
+    mkdir -p dist/icon
+    for r in Default Dark TintedLight TintedDark ClearLight ClearDark; do
+        "$ictool" assets/AppIcon.icon --export-image --output-file "dist/icon/$r.png" \
+            --platform macOS --rendition "$r" --width 1024 --height 1024 --scale 1 >/dev/null
+    done
+    python3 scripts/make-app-icon.py dist/icon/Default.png
 
-# Same, plus a freedesktop icon tree and .desktop entry under dist/linux/.
+# A freedesktop icon tree and .desktop entry under dist/linux/, from assets/icon.png.
 icon-linux:
     python3 scripts/make-app-icon.py --linux
 {% endraw %}

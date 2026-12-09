@@ -1,0 +1,17 @@
+{
+  "fill-specializations" : [
+    { "value" : { "solid" : "extended-srgb:1.000,0.400,0.000,1.0" } },
+    { "appearance" : "dark", "value" : { "solid" : "extended-srgb:0.878,0.333,0.000,1.0" } }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        { "glass" : false, "image-name" : "Mark.svg", "name" : "Mark" }
+      ],
+      "shadow" : { "kind" : "none", "opacity" : 0 },
+      "specular" : false,
+      "translucency" : { "enabled" : false, "value" : 0.5 }
+    }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}

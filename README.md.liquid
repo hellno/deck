@@ -29,7 +29,9 @@ just install      # bundle + replace the copy in /Applications (macOS)
 
 1. Replace `src/home.rs`. Its New Item command is also wired up in `src/lib.rs`,
    `src/shell.rs` and `src/palette.rs`.
-2. Drop 1024×1024 artwork at `assets/icon-source.png` and run `just icon` (macOS, Pillow).
+2. Replace the placeholder icon, a blank tape: open `assets/AppIcon.icon` in Icon Composer
+   (Xcode 26), or edit its `Assets/Mark.svg` and the fills in `icon.json`. `just icon` (Xcode 26,
+   Pillow) renders every appearance into `dist/icon/` and refreshes the Linux and fallback icons.
 3. Adjust `[package.metadata.bundle]` in `Cargo.toml` (category, descriptions).
 
 `AGENTS.md` covers the code layout, the checks and upgrading GPUI. `docs/` has GPUI notes.
